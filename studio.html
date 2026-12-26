@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Cricket Studio</title>
+<style>
+body{margin:0;background:#06243d;color:#fff;font:15px system-ui,sans-serif}
+canvas{width:100%;display:block;max-height:80vh;object-fit:contain}
+div{padding:8px;display:flex;gap:6px;flex-wrap:wrap}
+input{flex:1;min-width:180px;padding:8px}button{padding:8px 14px}
+</style>
+<canvas id="c" width="1280" height="720"></canvas>
+<div><button id="snd">आवाज़ चालू करें</button><input id="url" placeholder="Licensed score API का JSON link (खाली = demo match)"><button id="go">Link जोड़ें</button><span id="msg">Demo match चल रहा है</span></div>
+<script>
+const x=document.getElementById('c').getContext('2d'),$=i=>document.getElementById(i);
+let S={runs:0,wkts:0,balls:0,batter:'Batter 1',bowler:'Bowler 1'},ev=null,t0=0,text='Match शुरू हो रहा है',voice=false,timer,next=2,last='';
+const lines={0:['कोई रन नहीं, अच्छी गेंद','डॉट बॉल, दबाव बढ़ रहा है'],1:['एक रन, strike बदलती हुई','हल्के हाथ से खेला और एक रन'],2:['तेज़ दौड़, दो रन'],3:['बढ़िया running, तीन रन'],4:['शानदार चौका!','Gap मिला और गेंद boundary पार, चार रन!'],6:['छक्का! गेंद सीधे दर्शकों में!','क्या ज़ोरदार shot है, छह रन!'],C:['कैच आउट!'],W:['आउट! गिल्लियाँ बिखर गईं!','बड़ा wicket! Batter को लौटना होगा']};
+const pick=a=>a[Math.random()*a.length|0];
+function play(e){ev=e;t0=performance.now();text='';
+ setTimeout(()=>{text=e==='C'&&S.catcher&&S.catcher.name?`${S.catcher.name} ने कैच पकड़ा! ${S.batter} आउट।`:S.batter+': '+pick(lines[e]);say(text,true)},1500)}
+function demo(){
+ if(S.balls>=120||S.wkts>=10){S={runs:0,wkts:0,balls:0,batter:'Batter 1',bowler:'Bowler 1'};next=2}
+ if(ev==='W')S.batter='Batter '+Math.min(++next-1,11);
+ S.bowler='Bowler '+(1+(S.balls/6|0)%5);
+ const e=pick([0,0,0,1,1,1,1,2,2,3,4,4,6,'W']);
+ S.balls++;e==='W'?S.wkts++:S.runs+=e;play(e)}
+// API का जवाब: {"runs":14,"wkts":0,"balls":4,"event":"4","batter":"..","bowler":".."}
+async function poll(u){
+ try{const d=await(await fetch(u,{cache:'no-store'})).json();
+  if(!['runs','wkts','balls'].every(k=>Number.isFinite(d[k])))throw 0;
+  const id=[d.runs,d.wkts,d.balls,d.status].join();
+  S={...S,...d};
+  if(id!==last){last=id;const e=String(d.event);if(e in lines)play(e==='W'||e==='C'?e:+e)}
+  $('msg').textContent='Link जुड़ा है'}
+ catch{$('msg').textContent='Data नहीं मिला: link, उसका format और API की browser permission (CORS) जाँचें'}}
+$('go').onclick=()=>{const u=$('url').value.trim();clearInterval(timer);last='';ev=null;
+ if(!u){timer=setInterval(demo,7000);$('msg').textContent='Demo match चल रहा है';return}
+ if(/crex\./i.test(u)){$('msg').textContent='Crex का page link यहाँ नहीं चलेगा, licensed API का JSON link डालें';timer=setInterval(demo,7000);return}
+ S={runs:0,wkts:0,balls:0,batter:'',bowler:''};poll(u);timer=setInterval(poll,4000,u)};
+$('snd').onclick=()=>{voice=!voice;$('snd').textContent=voice?'आवाज़ बंद करें':'आवाज़ चालू करें';speechSynthesis.cancel();if(voice){const u=new SpeechSynthesisUtterance('आवाज़ चालू है');u.lang='hi-IN';speechSynthesis.speak(u)}};
+const R=(a,b,w,h,c)=>{x.fillStyle=c;x.fillRect(a,b,w,h)},O=(a,b,r,c)=>{x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+const T=(s,a,b,n,c='#fff',al='center')=>{x.fillStyle=c;x.font=`bold ${n}px system-ui`;x.textAlign=al;x.fillText(s,a,b)};
+function man(a,b,c,k=1,bob=0){x.save();x.translate(a,b+bob);x.scale(k,k);R(-14,-35,10,35,'#123');R(4,-35,10,35,'#123');R(-20,-90,40,56,c);O(0,-110,21,'#c98d62');x.fillStyle=c;x.beginPath();x.arc(0,-116,22,3.14,6.28);x.fill();x.restore()}
+const pics={};
+function logo(u,a,b,n){if(!u)return;const i=pics[u]||(pics[u]=Object.assign(new Image(),{src:u}));if(i.complete&&i.naturalWidth)x.drawImage(i,a,b,n,n)}
+function card(){
+ logo(S.homeLogo,20,20,90);logo(S.awayLogo,1170,20,90);
+ if(S.status==='NS'){R(190,200,900,300,'#0b3a75ee');logo(S.homeLogo,240,270,160);logo(S.awayLogo,880,270,160);
+  T(S.home+'  vs  '+S.away,640,330,56);
+  T('शुरू होगा: '+new Date(S.start).toLocaleTimeString('hi-IN',{hour:'2-digit',minute:'2-digit'}),640,420,36,'#ffd34d')}
+ else if(S.status==='Finished'){R(440,120,400,60,'#000c');T('Match ख़त्म',640,163,36)}}
+function draw(now){
+ const s=ev===null?0:(now-t0)/1000;
+ R(0,0,1280,230,'#14283f');
+ for(let i=0;i<900;i++)O((i*37)%1280,40+(i*53)%170+(ev===4||ev===6?Math.sin(now/90+i)*4:0),5,['#f4c430','#2b6cb0','#e8e8e8','#d9534f'][i%4]);
+ R(0,215,1280,30,'#c8102e');T('LIVE CRICKET STUDIO',640,238,22);
+ for(let i=0;i<10;i++)R(0,245+i*48,1280,48,i%2?'#3f9b45':'#47a94e');
+ x.fillStyle='#d9bd82';x.beginPath();x.moveTo(560,300);x.lineTo(720,300);x.lineTo(830,640);x.lineTo(450,640);x.fill();
+ [[150,360],[1100,350],[300,290],[980,290],[120,520],[1150,500]].forEach(p=>man(p[0],p[1],'#f4c430',.55));
+ man(640,365,'#f4c430',.7,s<.8?Math.abs(Math.sin(s*14))*-8:0);
+ const hit=s>1.2,out=ev==='W'&&hit;
+ for(let i=-1;i<2;i++){x.save();x.translate(640+i*16,610);if(out)x.rotate(i*.5+Math.min(s-1.2,1)*(i||.4));R(-3,-75,6,75,'#ffd34d');x.restore()}
+ man(585,610,'#1f4fbf',1.25);
+ x.save();x.translate(610,520);x.rotate(ev!==null&&ev!=='W'&&s>1?-Math.min((s-1)*9,2.4):.25);R(-8,0,16,90,'#e6c28b');x.restore();
+ if(ev!==null&&s>.5){let bx=640,by=300+(s-.5)/.7*260,r=9;
+  if(hit&&ev==='C'){const p=Math.min((s-1.2)/1.8,1);bx=640+340*p;by=560-305*p-Math.sin(p*3.14)*150}
+  else if(hit&&ev!=='W'){const p=Math.min((s-1.2)/1.8,1),d={0:60,1:220,2:340,3:420,4:700,6:640}[ev];bx=640+d*p;by=560-260*p-(ev===6?Math.sin(p*3.14)*330+p*150:0)}
+  if(out){by=600}O(bx,by,r,'#fff')}
+ if((ev===4||ev===6||ev==='W'||ev==='C')&&s>1.8&&s<4){O(640,360,130,ev==='W'||ev==='C'?'#c8102e':'#1f4fbf');T(ev==='W'||ev==='C'?'OUT':ev,640,395,100)}
+ if(ev==='C'&&s>3&&s<9&&S.catcher&&S.catcher.name){R(850,70,260,150,'#06243df2');logo(S.catcher.img,940,78,80);T('CATCH: '+S.catcher.name,980,195,22,'#ffd34d')}
+ if(text){R(40,575,1200,50,'#000b');T(text,640,609,28)}
+ R(0,635,1280,85,'#0b3a75');
+ T(`${S.team||'IND'} ${S.runs}-${S.wkts}`,30,692,48,'#fff','left');T(`${S.balls/6|0}.${S.balls%6} overs`,340,690,30,'#ffd34d','left');
+ T(S.batter,640,690,30);T(S.bowler,1250,690,30,'#fff','right');
+ card();panel();
+ requestAnimationFrame(draw)}
+requestAnimationFrame(draw);timer=setInterval(demo,7000);
+</script>
+<script>
+const W='https://broad-breeze-62dd.hunterpitbull14.workers.dev';
+const box=document.createElement('section');box.style.padding='8px';document.body.append(box);
+const el=(tag,txt,css)=>{const e=document.createElement(tag);e.textContent=txt||'';if(css)e.style.cssText=css;return e};
+const CARD='background:#0b3a75;border-radius:10px;padding:10px;margin:6px 0';
+let all=[],tab='Live';
+const kind=m=>m.status==='NS'?'Upcoming':/Innings|Break|Int\.|Delayed/.test(m.status)?'Live':'Result';
+const when=s=>new Date(s).toLocaleString('hi-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function list(){box.replaceChildren();
+ ['Live','Upcoming','Result'].forEach(t=>{const b=el('button',t,'margin-right:6px'+(t===tab?';background:#ffd34d':''));b.onclick=()=>{tab=t;list()};box.append(b)});
+ const ms=all.filter(m=>kind(m)===tab);if(tab==='Result')ms.reverse();
+ if(!ms.length)box.append(el('p','इस section में अभी कोई match नहीं'));
+ ms.forEach(m=>{const c=el('article','',CARD);c.append(el('small',m.league+' • '+when(m.start)),el('h3',m.name,'margin:4px 0'),el('small',m.note||m.status));c.onclick=()=>open_(m);box.append(c)})}
+async function open_(m){box.replaceChildren(el('p','खुल रहा है...'));
+ let d;try{d=await(await fetch(W+'?info='+m.id)).json()}catch{}
+ const back=el('button','← वापस');back.onclick=list;const go=el('button','▶ इसे Live करें','margin-left:6px;background:#ffd34d');
+ go.onclick=()=>{text='Match जुड़ रहा है';$('url').value=W+'?match='+m.id;$('go').onclick();scrollTo(0,0)};
+ box.replaceChildren(back,go,el('h3',m.name),el('p',when(m.start)));
+ if(!d||!d.teams){box.append(el('p','Info नहीं मिली'));return}
+ box.append(el('p','Ground: '+(d.venue||'पता नहीं')),el('p','Toss: '+(d.toss||'अभी नहीं हुआ')));
+ d.teams.forEach(t=>{box.append(el('h4',t.name+' — Playing XI'));if(!t.players.length)box.append(el('p','अभी घोषित नहीं'));
+  t.players.forEach(p=>{const r=el('article','',CARD+';display:flex;gap:10px;align-items:center');
+   if(p.img){const im=el('img','','width:48px;height:48px;border-radius:50%');im.src=p.img;r.append(im)}r.append(el('span',p.name));box.append(r)})})}
+async function matches(){try{const a=await(await fetch(W+'?list=1')).json();if(Array.isArray(a)){const first=!all.length;all=a;if(first)list()}else box.replaceChildren(el('p','List नहीं मिली: '+a.error))}catch{box.replaceChildren(el('p','List नहीं मिली'))}}
+matches();setInterval(matches,60000);
+clearInterval(timer);ev=null;text='नीचे से match चुनें';$('msg').textContent='';
+</script>
+<script>
+// पहले: toss, XI, बदलाव, ground. Match में: नए batter/bowler का card
+const full=[],mark={};let curInn=1,atW=null,P=null,C=null,mid='',extra=null,asked=0,busy=0,cardEnd=0,lastBall=0,lastKey='',brk=0,bi=0;
+const done=new Set(),cards=[];
+const say=(s,now)=>{if(!voice)return;if(now)speechSynthesis.cancel();
+ const v=speechSynthesis.getVoices().filter(v=>v.lang.replace('_','-').startsWith('hi'));
+ const best=v.find(v=>/natural|enhanced|premium|google/i.test(v.name))||v[0];
+ s.split(/(?<=[।!?])\s*/).filter(Boolean).forEach(t=>{const u=new SpeechSynthesisUtterance(t);u.lang='hi-IN';if(best)u.voice=best;u.rate=.95;speechSynthesis.speak(u)})};
+const hand=p=>!p.hand?'':/left/i.test(p.hand)?'बाएँ हाथ के बल्लेबाज़':'दाएँ हाथ के बल्लेबाज़';
+const arm=p=>p.arm.replace(/-/g,' ');
+const about=p=>[p.captain&&'कप्तान',p.keeper&&'विकेटकीपर',p.role,hand(p),arm(p)&&arm(p)+' गेंदबाज़'].filter(Boolean).join(', ');
+function show(title,rows,line,big){P={title,rows,big};say(line,true);busy=Date.now()+Math.max(9000,line.length*(voice?90:0))}
+function before(){const xi=(S.xi||[]).filter(t=>t.players.length);
+ if(S.toss&&!done.has('toss')){done.add('toss');const bat=S.elected==='batting';
+  return show('TOSS',[['',S.toss+' ने toss जीता',''],['',bat?'पहले बल्लेबाज़ी':'पहले गेंदबाज़ी','']],`Toss हो चुका है! ${S.toss} ने toss जीता और पहले ${bat?'बल्लेबाज़ी':'गेंदबाज़ी'} करने का फ़ैसला किया है।`)}
+ for(const t of S.toss?xi:[])if(!done.has(t.name)){done.add(t.name);
+  return show(t.name+' — PLAYING XI',t.players.map(p=>[p.img,p.name+(p.captain?' (C)':'')+(p.keeper?' (WK)':''),[hand(p).replace(' के बल्लेबाज़',''),arm(p)].filter(Boolean).join(' • ')]),`${t.name} की playing eleven। `+t.players.map((p,i)=>`नंबर ${i+1}, ${p.name}। ${about(p)}।`).join(' '))}
+ if(xi.length===2&&extra){
+  for(const c of extra.changes.filter(Boolean))if(!done.has('ch'+c.name)){done.add('ch'+c.name);
+   return show(c.name+' — बदलाव',[...c.in.map(n=>['',n,'अंदर']),...c.out.map(n=>['',n,'बाहर'])],c.in.length?`${c.name} में आज ${c.in.join(', ')} आए हैं, और ${c.out.join(', ')} बाहर हैं।`:`${c.name} ने पिछली playing eleven में कोई बदलाव नहीं किया है।`)}
+  if(S.venue&&!done.has('ground')){done.add('ground');const g=extra.ground;
+   return show('GROUND',[['',S.venue,S.city],['','Capacity',S.capacity||'-'],...(g?[['','पिछले matches',g.matches],['','Highest score',g.high],['','Lowest score',g.low],['','पहली पारी औसत',g.avg]]:[])],`आज का मुकाबला ${S.venue}, ${S.city} में है।`+(g?` उपलब्ध data के पिछले ${g.matches} matches में सबसे बड़ा score ${g.high} और सबसे छोटा ${g.low} रहा है। पहली पारी का औसत ${g.avg} है।`:''))}}
+ const s=Math.max(0,(new Date(S.start)-Date.now())/1000|0);
+ P={title:'MATCH शुरू होने में',rows:[['',s?`${s/3600|0}:${String((s/60|0)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`:'थोड़ी देर में',''],['',S.home+' vs '+S.away,'']]}}
+function director(){const u=$('url').value;if(!u.includes('match=')){P=C=null;return}
+ if(u!==mid){mid=u;P=C=null;extra=null;asked=0;busy=0;lastKey='';lastBall=Date.now();done.clear();cards.length=0;full.length=0;for(const k in mark)delete mark[k];curInn=1;atW=null;S.status='';S.striker=S.current=null;return}
+ if(!S.status)return;const now=Date.now();
+ if(S.status==='NS'){C=null;
+  if(!extra&&now-asked>60000&&(S.xi||[]).filter(t=>t.players.length).length===2){asked=now;fetch(W+'?extra='+u.split('match=')[1]).then(r=>r.json()).then(d=>{if(u===mid&&d.changes)extra=d}).catch(()=>{})}
+  if(now>busy)before();return}
+ const inn=S.inning||1,key=[inn,S.runs,S.wkts,S.balls].join();
+ if(key!==lastKey){lastKey=key;lastBall=now;P=null;full.length=0;busy=0}
+ if(inn!==curInn){curInn=inn;atW=null}
+ const o=S.out;
+ if(o&&o.id&&!done.has('out'+o.id)){done.add('out'+o.id);done.add('bat'+o.id);atW=new Set((S.bat||[]).map(p=>p.id));
+  for(let n=cards.length;n--;)if(cards[n].p.id===o.id)cards.splice(n,1);C=null;
+  const got=o.runs!=null;cards.unshift({p:o,title:'आउट',sub:got?`${o.runs} रन (${o.balls} गेंद)`:'',line:`${o.name} ${got?`${o.runs} रन बनाकर `:''}आउट हो गए।`})}
+ const fresh=p=>!!atW&&!atW.has(p.id);
+ for(const p of [S.striker,...(S.bat||[]).filter(p=>p.active&&fresh(p))])
+  if(p&&p.id&&!done.has('bat'+p.id)){done.add('bat'+p.id);cards.push({p,title:fresh(p)?'नया बल्लेबाज़':'बल्लेबाज़',sub:hand(p)})}
+ const b=S.current;if(b&&b.id&&!done.has('bowl'+b.id)){done.add('bowl'+b.id);cards.push({p:b,title:'नया गेंदबाज़',sub:arm(b)})}
+ const over=S.balls/6,end=S.balls>0&&S.balls%6===0;
+ const closed=S.wkts>=10||S.balls>=(/ODI|List/i.test(S.type)?300:120)||/Break|Finished/.test(S.status);
+ if(end&&!done.has('ov'+inn+'-'+over)){done.add('ov'+inn+'-'+over);
+  const was=over===1?{r:0,w:0}:mark[inn+'-'+(over-1)];mark[inn+'-'+over]={r:S.runs,w:S.wkts};
+  full.push(()=>overCard(over,was));if([6,10,15,20].includes(over))scorecards(inn+'-'+over)}
+ if(closed&&S.balls>0){scorecards(inn+'-'+(end?over:'end'));
+  if(inn===1&&!/Finished/.test(S.status)&&!done.has('next')){const t=(S.xi||[]).find(t=>t.name===S.nextTeam);
+   if(t&&t.players.length){done.add('next');full.push(()=>xiCard(t))}}}
+ const op=S.openers||[];
+ if(inn===1&&done.has('next')&&op.length===2&&!done.has('open')){done.add('open');op.forEach(p=>done.add('bat'+p.id));
+  full.push(()=>({title:'ओपनिंग बल्लेबाज़',rows:op.map(p=>[p.img,p.name,hand(p)]),line:'पारी की शुरुआत करेंगे '+op.map(p=>`${p.name}, ${about(p)}`).join(' और ')+'।'}))}
+ const ob=S.opener;
+ if(inn===1&&done.has('next')&&ob&&ob.id&&!done.has('bowl'+ob.id)){done.add('bowl'+ob.id);
+  full.push(()=>({title:'पहला over',rows:[[ob.img,ob.name,arm(ob)]],line:`पहला over ${ob.name} डालेंगे। ${about(ob)}।`}))}
+ if(C&&now>cardEnd)C=null;
+ if(!C&&cards.length&&now-lastBall>3000){C=cards.shift();cardEnd=now+8000;say(C.line||`${C.title}, ${C.p.name}। ${C.sub}।`)}
+ if(P&&now>busy)P=null;
+ if(!P&&!C&&!cards.length&&full.length&&now-lastBall>5000){P=full.shift()();say(P.line);busy=now+Math.max(9000,voice?P.line.length*90:0)}}
+function scorecards(k){if(done.has('sc'+k))return;done.add('sc'+k);
+ full.push(()=>({title:'BATTING  '+S.runs+'-'+S.wkts,rows:(S.bat||[]).map(p=>[p.img,p.name+(p.active?' *':''),`${p.runs} (${p.balls})`]),
+  line:`Batting scorecard। Score ${S.runs} रन, ${S.wkts} विकेट। `+(S.bat||[]).map(p=>`${p.name} ने ${p.balls} गेंदों में ${p.runs} रन बनाए।`).join(' ')}),
+ ()=>({title:'BOWLING',rows:(S.bowl||[]).map(p=>[p.img,p.name,`${p.overs} ov  ${p.runs} R  ${p.wkts} W`]),
+  line:'Bowling scorecard। '+(S.bowl||[]).map(p=>`${p.name} ने ${p.overs} over में ${p.runs} रन देकर ${p.wkts} विकेट लिए।`).join(' ')}))}
+function overCard(n,was){const bats=(S.bat||[]).filter(p=>p.active),b=(S.bowl||[]).find(p=>p.id===(S.current||{}).id);
+ const made=was?`इस over में ${S.runs-was.r} रन बने और ${S.wkts-was.w} विकेट गिरे।`:'';
+ return{title:`OVER ${n} ख़त्म  •  ${S.runs}-${S.wkts}`,
+  rows:[...bats.map(p=>[p.img,p.name,`${p.runs} (${p.balls})`]),...(b?[[S.current.img,b.name,`${b.overs} ov  ${b.runs} R  ${b.wkts} W`]]:[]),...(was?[['','इस over में',`${S.runs-was.r} रन, ${S.wkts-was.w} विकेट`]]:[])],
+  line:`${n} over के बाद score ${S.runs} रन, ${S.wkts} विकेट। `+bats.map(p=>`${p.name} ${p.balls} गेंदों में ${p.runs} रन पर हैं।`).join(' ')+' '+made+(b?` गेंदबाज़ ${b.name} के ${b.overs} over में ${b.runs} रन और ${b.wkts} विकेट हैं।`:'')}}
+function xiCard(t){return{title:t.name+' — PLAYING XI',rows:t.players.map(p=>[p.img,p.name+(p.captain?' (C)':'')+(p.keeper?' (WK)':''),[hand(p).replace(' के बल्लेबाज़',''),arm(p)].filter(Boolean).join(' • ')]),
+ line:`अब बल्लेबाज़ी करेगी ${t.name}। `+t.players.map(p=>`${p.name}। ${about(p)}।`).join(' ')}}
+setInterval(director,1000);
+function panel(){
+ if(P){R(60,30,1160,590,'#06243df2');R(60,30,1160,64,'#c8102e');T(P.title,640,74,32);
+  const step=Math.min(70,500/Math.max(1,P.rows.length));
+  P.rows.forEach(([img,a,b],i)=>{const y=110+i*step;logo(img,100,y,step-6);
+   T(String(a),img?110+step:100,y+step*.65,Math.min(34,step*.6),'#fff','left');T(String(b),1190,y+step*.65,Math.min(28,step*.5),'#ffd34d','right')})}
+ else if(C){R(40,360,640,200,'#06243df2');R(40,360,640,44,'#c8102e');T(C.title,360,392,26);logo(C.p.img,56,416,130);
+  T(C.p.name,205,465,36,'#fff','left');T(C.sub,205,515,26,'#ffd34d','left')}}
+</script>
+</html>
